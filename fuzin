@@ -172,7 +172,8 @@ ListPackages() {
     yay:install) yay -Ssq ;;
     pacman:remove) pacman -Qq ;;
     pacman:install) pacman -Ssq ;;
-    apt:remove) dpkg-query -W -f='${Package}\n' ;;
+    # Second status letter i = installed; removed packages that left config files show as rc.
+    apt:remove) dpkg-query -W -f='${db:Status-Abbrev} ${Package}\n' | awk '$1 ~ /^.i/ { print $2 }' ;;
     apt:install) apt-cache pkgnames ;;
     brew:remove) brew list -1 ;;
     brew:install) brew formulae && brew casks ;;
@@ -235,7 +236,7 @@ CheckFzf() {
 }
 
 HandleAur() {
-    local packageList aurSelected fzfResult package
+    local query="$1" aurSelected fzfResult package
     local -a packages
 
     if command -v yay >/dev/null 2>&1; then
@@ -258,7 +259,7 @@ HandleAur() {
             return 1
         fi
 
-        aurSelected=$(fzf -m --prompt="AUR> " <"$packageList")
+        aurSelected=$(fzf -m --query="$query" --preview="$aurHelper -Si {}" --preview-window=top:50%:wrap --prompt="AUR> " <"$packageList")
         fzfResult=$?
         rm -f "$packageList"
 
@@ -285,7 +286,7 @@ HandleAur() {
 }
 
 Run() {
-    local prompt fzfOutput query selectedPackages packageList fzfResult package tapAns
+    local prompt fzfOutput query selectedPackages fzfResult package tapAns
     local -a packages
 
     prompt=$(tr '[:lower:]' '[:upper:]' <<<"${mode:0:1}")${mode:1}
@@ -325,7 +326,7 @@ Run() {
         "${operation[@]}" "${packages[@]}"
     else
         if [[ $packageManager == "pacman" && $mode == "install" ]]; then
-            HandleAur
+            HandleAur "$query"
         elif [[ $packageManager == "brew" && $mode == "install" ]] && IsFullTapName "$query"; then
             read -r -p "$query is not in your taps. Install it anyway (brew will tap it)? (y/N): " tapAns
             if [[ "$tapAns" == "y" || "$tapAns" == "Y" ]]; then
@@ -341,6 +342,9 @@ Run() {
 }
 
 main() {
+    # packageList is global so Ctrl-C can clean it up from here.
+    packageList=""
+    trap 'rm -f "$packageList"' EXIT
     ParseArguments "$@"
     DetectPM
     AddTaps

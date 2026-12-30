@@ -70,4 +70,47 @@ installed=""
 Run >/dev/null <<<"n"
 [[ -z "$installed" ]] || fail "tap-name fallback installed without consent"
 
+packageManager="apt"
+mode="remove"
+source "$root/fuzin"
+dpkg-query() { printf 'ii  alpha\nrc  beta\nhi  gamma\n'; }
+[[ "$(ListPackages)" == $'alpha\ngamma' ]] || fail "apt remove lists packages that are not installed"
+
+packageManager="pacman"
+mode="install"
+ListPackages() { printf 'alpha\n'; }
+yay() {
+    case "$1" in
+    -S) installed="$2" ;;
+    -Slq) printf 'foo-bin\n' ;;
+    esac
+}
+fzf() {
+    cat >/dev/null
+    if [[ "$*" == *"AUR>"* ]]; then
+        printf '%s\n' "$@" >"$marker"
+        printf 'foo-bin\n'
+    else
+        printf 'foo\n'
+        return 1
+    fi
+}
+installed=""
+Run >/dev/null <<<"y" || fail "AUR search failed"
+[[ "$installed" == "foo-bin" ]] || fail "AUR package was not installed"
+grep -qx -- '--query=foo' "$marker" || fail "AUR search lost the typed query"
+grep -qx -- '--preview=yay -Si {}' "$marker" || fail "AUR search has no preview"
+
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/fuzin-test.XXXXXX") || exit 1
+trap 'rm -rf "$marker" "$tmp"' EXIT
+TMPDIR="$tmp" bash -c '
+    source "$1"
+    DetectPM() { packageManager="brew"; preview=""; }
+    CheckFzf() { :; }
+    ListPackages() { [[ -n "$(ls "$TMPDIR")" ]] || exit 9; kill -INT $$; sleep 1; }
+    main
+' _ "$root/fuzin" >/dev/null 2>&1
+[[ $? -ne 9 ]] || fail "interrupt test never reached the temp file"
+[[ -z "$(ls "$tmp")" ]] || fail "Ctrl-C left a temp file behind"
+
 echo "ok"

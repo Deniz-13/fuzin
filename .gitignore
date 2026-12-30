@@ -1,4 +1,3 @@
-cat << 'EOF' > .gitignore
 # macOS Sistem Dosyaları
 .DS_Store
 .AppleDouble
@@ -13,5 +12,3 @@ cat << 'EOF' > .gitignore
 *.mov
 *.mp4
 *.webm
-
-EOF

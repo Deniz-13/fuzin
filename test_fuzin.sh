@@ -76,6 +76,13 @@ source "$root/fuzin"
 dpkg-query() { printf 'ii  alpha\nrc  beta\nhi  gamma\n'; }
 [[ "$(ListPackages)" == $'alpha\ngamma' ]] || fail "apt remove lists packages that are not installed"
 
+packageManager="dnf"
+rpm() { [[ "$*" == *'%{NAME}.%{ARCH}'* ]] && printf 'libfoo.x86_64\nlibfoo.i686\n'; }
+[[ "$(ListPackages)" == $'libfoo.i686\nlibfoo.x86_64' ]] || fail "dnf remove merges architectures"
+mode="install"
+dnf() { [[ "$*" == *'%{name}.%{arch}'* ]] && printf 'libfoo.x86_64\nlibfoo.i686\n'; }
+[[ "$(ListPackages)" == $'libfoo.i686\nlibfoo.x86_64' ]] || fail "dnf install merges architectures"
+
 packageManager="pacman"
 mode="install"
 ListPackages() { printf 'alpha\n'; }
@@ -99,6 +106,7 @@ installed=""
 Run >/dev/null <<<"y" || fail "AUR search failed"
 [[ "$installed" == "foo-bin" ]] || fail "AUR package was not installed"
 grep -qx -- '--query=foo' "$marker" || fail "AUR search lost the typed query"
+grep -qx -- '--no-print-query' "$marker" || fail "AUR search can install the typed query"
 grep -qx -- '--preview=yay -Si {}' "$marker" || fail "AUR search has no preview"
 
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/fuzin-test.XXXXXX") || exit 1
@@ -110,7 +118,7 @@ TMPDIR="$tmp" bash -c '
     ListPackages() { [[ -n "$(ls "$TMPDIR")" ]] || exit 9; kill -INT $$; sleep 1; }
     main
 ' _ "$root/fuzin" >/dev/null 2>&1
-[[ $? -ne 9 ]] || fail "interrupt test never reached the temp file"
+[[ $? -eq 130 ]] || fail "interrupt test did not end with Ctrl-C while the temp file existed"
 [[ -z "$(ls "$tmp")" ]] || fail "Ctrl-C left a temp file behind"
 
 echo "ok"

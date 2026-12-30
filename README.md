@@ -59,7 +59,7 @@ fuzin --help
 
 `--yay` and `--paru` can be combined with `--install` or `--remove`.
 
-With Homebrew you can also type a full `user/repo/package` name in the search box. If it isn't in the list, press `Enter` and fuzin asks whether to install it, letting `brew` tap the repository for you.
+With Homebrew you can also type a full `user/repo/package` name in the search box. If nothing in the list matches, press `Enter` and fuzin asks whether to install it, letting `brew` tap the repository for you.
 
 Recent Homebrew versions may skip taps you haven't trusted. If a tap's packages don't show up, check the tap and run `brew trust user/repo`.
 

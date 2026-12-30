@@ -177,8 +177,9 @@ ListPackages() {
     apt:install) apt-cache pkgnames ;;
     brew:remove) brew list -1 ;;
     brew:install) brew formulae && brew casks ;;
-    dnf:remove | zypper:remove) rpm -qa --queryformat '%{NAME}\n' | sort -u ;;
-    dnf:install) dnf -q repoquery --available --queryformat '%{name}\n' | awk 'NF' | sort -u ;;
+    dnf:remove) rpm -qa --queryformat '%{NAME}.%{ARCH}\n' | sort -u ;;
+    zypper:remove) rpm -qa --queryformat '%{NAME}\n' | sort -u ;;
+    dnf:install) dnf -q repoquery --available --queryformat '%{name}.%{arch}\n' | awk 'NF' | sort -u ;;
     zypper:install) zypper --no-refresh -q search -t package | ParseZypperTable ;;
     *) return 1 ;;
     esac
@@ -259,7 +260,7 @@ HandleAur() {
             return 1
         fi
 
-        aurSelected=$(fzf -m --query="$query" --preview="$aurHelper -Si {}" --preview-window=top:50%:wrap --prompt="AUR> " <"$packageList")
+        aurSelected=$(fzf -m --no-print-query --query="$query" --preview="$aurHelper -Si {}" --preview-window=top:50%:wrap --prompt="AUR> " <"$packageList")
         fzfResult=$?
         rm -f "$packageList"
 

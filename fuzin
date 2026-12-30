@@ -260,7 +260,7 @@ HandleAur() {
             return 1
         fi
 
-        aurSelected=$(fzf -m --no-print-query --query="$query" --preview="$aurHelper -Si {}" --preview-window=top:50%:wrap --prompt="AUR> " <"$packageList")
+        aurSelected=$(fzf -m --no-print0 --no-print-query --query="$query" --preview="$aurHelper -Si {}" --preview-window=top:50%:wrap --prompt="AUR> " <"$packageList")
         fzfResult=$?
         rm -f "$packageList"
 
@@ -299,7 +299,7 @@ Run() {
         return 1
     fi
 
-    fzfOutput=$(fzf -m --print-query --preview="$preview" --preview-window=top:50%:wrap --prompt="$prompt ($packageManager)> " <"$packageList")
+    fzfOutput=$(fzf -m --no-print0 --print-query --preview="$preview" --preview-window=top:50%:wrap --prompt="$prompt ($packageManager)> " <"$packageList")
     fzfResult=$?
     rm -f "$packageList"
 

@@ -24,7 +24,7 @@ A lightning-fast, cross-platform terminal wrapper that unifies package managemen
 * **AUR Support:** Automatically prompts Arch Linux users to search the AUR (via `yay` or `paru`) if a package isn't found in the official repositories.
 * **macOS Integration:** Unifies Homebrew `formulae` and `casks` into a single, searchable list.
 * **Homebrew Taps:** Add a third-party tap with `--tap user/repo` to browse its packages, or type a full name like `nikitabobko/tap/aerospace` in the search and fuzin offers to install it even if the tap isn't added yet.
-* **Zero Dependencies:** A standalone Bash script. If `fzf` is missing on your system, it automatically detects it and offers to install it for you.
+* **Single Script:** The only dependency is `fzf`. If it is missing, fuzin offers to install it for you.
 
 ## Usage
 
@@ -61,10 +61,12 @@ fuzin --help
 
 With Homebrew you can also type a full `user/repo/package` name in the search box. If it isn't in the list, press `Enter` and fuzin asks whether to install it, letting `brew` tap the repository for you.
 
+Recent Homebrew versions may skip taps you haven't trusted. If a tap's packages don't show up, check the tap and run `brew trust user/repo`.
+
 ## Installation
 
 ```bash
-git clone https://github.com/Deniz-13/fuzin.git
+git clone --depth 1 https://github.com/Deniz-13/fuzin.git
 cd fuzin
 chmod +x fuzin
 sudo mv fuzin /usr/local/bin/fuzin

@@ -3,19 +3,30 @@
 set -o pipefail
 
 Usage() {
-    echo "Usage: fuzin [-i|--install] [-r|--remove] [-y|--yay] [-p|--paru] [-h|--help]"
+    echo "Usage: fuzin [-i|--install] [-r|--remove] [-y|--yay] [-p|--paru] [-t|--tap user/repo] [-h|--help]"
 }
 
 ParseArguments() {
     mode="install"
     forceManager=""
+    taps=()
+    local wantYay=0 wantParu=0
 
     while [[ $# -gt 0 ]]; do
         case "$1" in
         "-r" | "--remove") mode="remove" ;;
         "-i" | "--install") mode="install" ;;
-        "-y" | "--yay") forceManager="yay" ;;
-        "-p" | "--paru") forceManager="paru" ;;
+        "-y" | "--yay") wantYay=1 ;;
+        "-p" | "--paru") wantParu=1 ;;
+        "-t" | "--tap")
+            if [[ $# -lt 2 || "$2" != */* || "$2" == -* ]]; then
+                echo "'$1' needs a tap name like user/repo" >&2
+                Usage >&2
+                exit 1
+            fi
+            taps+=("$2")
+            shift
+            ;;
         "-h" | "--help")
             Usage
             exit 0
@@ -28,6 +39,20 @@ ParseArguments() {
         esac
         shift
     done
+
+    # paru wins when both -y and -p are given, regardless of order.
+    if ((wantParu)); then
+        forceManager="paru"
+    elif ((wantYay)); then
+        forceManager="yay"
+    fi
+}
+
+UseBrew() {
+    packageManager="brew"
+    removeCommand=(brew uninstall)
+    installCommand=(brew install)
+    preview="brew info {}"
 }
 
 # Detecting package manager.
@@ -65,6 +90,10 @@ DetectPM() {
             fi
         fi
 
+    #Brew on macOS (checked first so macOS never picks up a stray native tool)
+    elif [[ "$(uname -s)" == "Darwin" ]] && command -v brew >/dev/null 2>&1; then
+        UseBrew
+
     #PACMAN support
     elif command -v pacman >/dev/null 2>&1; then
         packageManager="pacman"
@@ -92,13 +121,6 @@ DetectPM() {
             preview="apt-cache show {}"
         fi
 
-    #Brew suppport
-    elif command -v brew >/dev/null 2>&1; then
-        packageManager="brew"
-        removeCommand=(brew uninstall)
-        installCommand=(brew install)
-        preview="brew info {}"
-
     #DNF support
     elif command -v dnf >/dev/null 2>&1; then
         packageManager="dnf"
@@ -112,6 +134,10 @@ DetectPM() {
         removeCommand=(sudo zypper remove)
         installCommand=(sudo zypper install)
         preview="zypper info {}"
+
+    #Brew on Linux (Linuxbrew) only when no native manager exists
+    elif command -v brew >/dev/null 2>&1; then
+        UseBrew
 
     #Exit if no package manager found.
     else
@@ -127,6 +153,17 @@ DetectPM() {
 
 }
 
+# Print the Name column of a zypper table, skipping the header row
+# and separator lines wherever they appear.
+ParseZypperTable() {
+    awk -F'|' 'NF >= 3 {
+        name = $2
+        gsub(/^[ \t]+|[ \t]+$/, "", name)
+        if (!seenHeader) { seenHeader = 1; next }
+        if (name != "") print name
+    }' | sort -u
+}
+
 ListPackages() {
     case "$packageManager:$mode" in
     paru:remove) paru -Qq ;;
@@ -139,12 +176,36 @@ ListPackages() {
     apt:install) apt-cache pkgnames ;;
     brew:remove) brew list -1 ;;
     brew:install) brew formulae && brew casks ;;
-    dnf:remove) dnf -q list installed | tail -n +2 | awk '{print $1}' ;;
-    dnf:install) dnf -q list available | tail -n +2 | awk '{print $1}' ;;
-    zypper:remove) zypper -q search -i | tail -n +5 | awk -F'|' '{print $2}' | tr -d ' ' ;;
-    zypper:install) zypper -q search | tail -n +5 | awk -F'|' '{print $2}' | tr -d ' ' ;;
+    dnf:remove | zypper:remove) rpm -qa --queryformat '%{NAME}\n' | sort -u ;;
+    dnf:install) dnf -q repoquery --available --queryformat '%{name}\n' | awk 'NF' | sort -u ;;
+    zypper:install) zypper --no-refresh -q search -t package | ParseZypperTable ;;
     *) return 1 ;;
     esac
+}
+
+# Tap any repositories given with --tap so their packages show up in the list.
+AddTaps() {
+    local tap
+
+    [[ ${#taps[@]} -eq 0 ]] && return 0
+
+    if [[ "$packageManager" != "brew" ]]; then
+        echo "--tap only works with Homebrew." >&2
+        exit 1
+    fi
+
+    for tap in "${taps[@]}"; do
+        echo "Tapping $tap..."
+        if ! brew tap "$tap"; then
+            echo "Could not tap $tap." >&2
+            exit 1
+        fi
+    done
+}
+
+# A full Homebrew name such as user/repo/package, which brew taps on install.
+IsFullTapName() {
+    [[ "$1" =~ ^[^/[:space:]]+/[^/[:space:]]+/[^/[:space:]]+$ ]]
 }
 
 CheckFzf() {
@@ -224,7 +285,7 @@ HandleAur() {
 }
 
 Run() {
-    local prompt selectedPackages packageList fzfResult package
+    local prompt fzfOutput query selectedPackages packageList fzfResult package tapAns
     local -a packages
 
     prompt=$(tr '[:lower:]' '[:upper:]' <<<"${mode:0:1}")${mode:1}
@@ -236,7 +297,7 @@ Run() {
         return 1
     fi
 
-    selectedPackages=$(fzf -m --preview="$preview" --preview-window=top:50%:wrap --prompt="$prompt ($packageManager)> " <"$packageList")
+    fzfOutput=$(fzf -m --print-query --preview="$preview" --preview-window=top:50%:wrap --prompt="$prompt ($packageManager)> " <"$packageList")
     fzfResult=$?
     rm -f "$packageList"
 
@@ -248,6 +309,14 @@ Run() {
         return "$fzfResult"
     fi
 
+    # --print-query puts the typed query on the first line, selections after it.
+    query=${fzfOutput%%$'\n'*}
+    if [[ "$fzfOutput" == *$'\n'* ]]; then
+        selectedPackages=${fzfOutput#*$'\n'}
+    else
+        selectedPackages=""
+    fi
+
     if [[ -n "$selectedPackages" ]]; then
         while IFS= read -r package; do
             [[ -n "$package" ]] && packages+=("$package")
@@ -257,6 +326,14 @@ Run() {
     else
         if [[ $packageManager == "pacman" && $mode == "install" ]]; then
             HandleAur
+        elif [[ $packageManager == "brew" && $mode == "install" ]] && IsFullTapName "$query"; then
+            read -r -p "$query is not in your taps. Install it anyway (brew will tap it)? (y/N): " tapAns
+            if [[ "$tapAns" == "y" || "$tapAns" == "Y" ]]; then
+                echo "$prompt $query"
+                "${operation[@]}" "$query"
+            else
+                echo "No package selected, Exiting."
+            fi
         else
             echo "No package selected, Exiting."
         fi
@@ -266,6 +343,7 @@ Run() {
 main() {
     ParseArguments "$@"
     DetectPM
+    AddTaps
     CheckFzf
     Run
 }

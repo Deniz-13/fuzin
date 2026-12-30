@@ -23,6 +23,7 @@ A lightning-fast, cross-platform terminal wrapper that unifies package managemen
 * **Live Previews:** Instantly view package details before installing, directly within the terminal split-screen.
 * **AUR Support:** Automatically prompts Arch Linux users to search the AUR (via `yay` or `paru`) if a package isn't found in the official repositories.
 * **macOS Integration:** Unifies Homebrew `formulae` and `casks` into a single, searchable list.
+* **Homebrew Taps:** Add a third-party tap with `--tap user/repo` to browse its packages, or type a full name like `nikitabobko/tap/aerospace` in the search and fuzin offers to install it even if the tap isn't added yet.
 * **Zero Dependencies:** A standalone Bash script. If `fzf` is missing on your system, it automatically detects it and offers to install it for you.
 
 ## Usage
@@ -47,12 +48,18 @@ fuzin -p
 fuzin --paru
 fuzin -r -p
 
+# Homebrew: tap a repository first so its packages appear in the list
+fuzin --tap nikitabobko/tap
+fuzin -t nikitabobko/tap -t user/another-tap
+
 # Show help
 fuzin -h
 fuzin --help
 ```
 
 `--yay` and `--paru` can be combined with `--install` or `--remove`.
+
+With Homebrew you can also type a full `user/repo/package` name in the search box. If it isn't in the list, press `Enter` and fuzin asks whether to install it, letting `brew` tap the repository for you.
 
 ## Installation
 
